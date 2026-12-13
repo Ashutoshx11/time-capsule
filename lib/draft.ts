@@ -1,32 +1,25 @@
-"use client";
+import { read, write } from "./store";
 
-import type { Category, Receipt } from "./letter";
+export const MAX_MESSAGE = 1500;
+export const MAX_NAME = 40;
+
+export const PROMPTS = [
+  "What did you never get to tell them?",
+  "What do you hope has changed by then?",
+  "What should they stop worrying about?",
+  "What do you want to remember about this year?",
+  "What would you tell yourself in January?",
+];
 
 /** A half-written letter, kept only in this browser until it is sealed. */
-export type Draft = { message: string; name: string; country: string; category: Category | ""; key: string };
-const DRAFT = "capsule:draft";
-const RECEIPT = "capsule:receipt";
+export type Draft = { message: string; to: string; from: string };
+export const blank: Draft = { message: "", to: "", from: "" };
 
-export const newDraft = (): Draft => ({ message: "", name: "", country: "", category: "", key: crypto.randomUUID() });
+const KEY = "letter:draft";
+export const loadDraft = (): Draft => ({ ...blank, ...read<Partial<Draft>>(KEY) });
+export const saveDraft = (d: Draft) => write(KEY, d.message || d.to || d.from ? d : null);
 
-function get<T>(store: () => Storage, key: string): T | null {
-  try {
-    return JSON.parse(store().getItem(key) ?? "null") as T | null;
-  } catch {
-    return null;
-  }
-}
-function set(store: () => Storage, key: string, value: unknown) {
-  try {
-    if (value === null) store().removeItem(key);
-    else store().setItem(key, JSON.stringify(value));
-  } catch {
-    // Private windows can refuse storage. The letter still works, it just isn't saved.
-  }
-}
-
-export const loadDraft = () => get<Draft>(() => localStorage, DRAFT);
-export const saveDraft = (d: Draft | null) => set(() => localStorage, DRAFT, d);
-// The private key survives a refresh but not a closed tab, in case the computer is shared.
-export const loadReceipt = () => get<Receipt>(() => sessionStorage, RECEIPT);
-export const saveReceipt = (r: Receipt | null) => set(() => sessionStorage, RECEIPT, r);
+/** Counts characters the way people do, so an emoji is one and not two. */
+export const lengthOf = (s: string) => Array.from(s).length;
+export const cut = (s: string, max: number) => (lengthOf(s) > max ? Array.from(s).slice(0, max).join("") : s);
+export const dear = (to: string) => `Dear ${to.trim() || "you"},`;

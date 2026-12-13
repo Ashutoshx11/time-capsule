@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { YourLetters } from "./your-letters";
 import { cn } from "@/lib/utils";
 
 export function Header({ children }: { children?: React.ReactNode }) {
@@ -10,9 +11,7 @@ export function Header({ children }: { children?: React.ReactNode }) {
         <span>The Internet’s Time Capsule</span>
       </Link>
       {children ?? (
-        <Link href="/my-letter" className="quiet-link shrink-0 text-[0.95rem] text-ash">
-          Find my letter
-        </Link>
+        <YourLetters />
       )}
     </header>
   );
@@ -22,13 +21,13 @@ export function Footer() {
   return (
     <footer className="relative px-5 pt-16 pb-10 sm:px-10">
       <div className="flex flex-col gap-6 border-t border-ivory/10 pt-7 text-[0.95rem] text-ash sm:flex-row sm:items-baseline sm:justify-between">
-        <p className="font-hand text-2xl text-ivory/80">Made by strangers, for strangers.</p>
+        <p className="font-hand text-2xl text-ivory/80">Some things are better late.</p>
         <nav className="flex flex-wrap gap-x-7 gap-y-3">
-          <Link className="quiet-link" href="/my-letter">
-            Find or withdraw a letter
+          <Link className="quiet-link" href="/mine">
+            Your letters
           </Link>
           <Link className="quiet-link" href="/privacy">
-            Privacy and how it works
+            How the lock works
           </Link>
         </nav>
       </div>

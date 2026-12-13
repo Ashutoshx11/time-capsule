@@ -1,18 +1,19 @@
 import type { NextConfig } from "next";
 
 const dev = process.env.NODE_ENV !== "production";
-const turnstile = "https://challenges.cloudflare.com";
+// The public network that releases the key to each letter. See lib/seal.ts.
+const keys = "https://api.drand.sh https://api2.drand.sh https://api3.drand.sh https://drand.cloudflare.com";
 
-// Pages are prerendered, so inline scripts can't carry a nonce. React escapes
+// Every page is static, so inline scripts can't carry a nonce. React escapes
 // everything people write, and nothing here renders raw HTML.
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' ${turnstile}${dev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  `connect-src 'self'${dev ? " ws:" : ""}`,
-  `frame-src ${turnstile}`,
+  `connect-src 'self' ${keys}${dev ? " ws:" : ""}`,
+  "frame-src 'none'",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -20,11 +21,9 @@ const csp = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
-  cacheComponents: true,
-  partialPrefetching: true,
   poweredByHeader: false,
-  // Fonts and paintings used to draw share cards on the server.
-  outputFileTracingIncludes: { "/api/card/**": ["./assets/cards/*.jpg", "./assets/fonts/*.woff"] },
+  // Written into the static pages. Build again any time after New Year to move it on.
+  env: { BUILT_YEAR: String(new Date().getFullYear() + 1) },
   headers: async () => [
     {
       source: "/:path*",
@@ -37,8 +36,6 @@ const nextConfig: NextConfig = {
       ],
     },
     { source: "/art/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=2592000, stale-while-revalidate=31536000" }] },
-    { source: "/notify", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
-    { source: "/keeper", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
   ],
   turbopack: {
     rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } },

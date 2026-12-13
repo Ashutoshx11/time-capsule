@@ -1,14 +1,21 @@
-import { Collecting } from "@/components/home/collecting";
-import { Opened } from "@/components/home/opened";
-import { LiveProvider } from "@/components/live/live";
-import { env } from "@/lib/server/env";
-import { home } from "@/lib/server/home";
+import { Footer, Header } from "@/components/chrome";
+import { Hero } from "@/components/home/hero";
+import { HowItGoes } from "@/components/home/how-it-goes";
+import { Closing, Promises, Prompts, Why } from "@/components/home/sections";
 
-export default async function Page() {
-  const { phase, stats } = await home();
+export default function Page() {
   return (
-    <LiveProvider key={phase} initial={stats} phase={phase}>
-      {phase === "collecting" ? <Collecting mail={env.mail !== null} /> : <Opened />}
-    </LiveProvider>
+    <>
+      <Header />
+      <main id="main">
+        <Hero />
+        <Why />
+        <HowItGoes />
+        <Prompts />
+        <Promises />
+        <Closing />
+      </main>
+      <Footer />
+    </>
   );
 }

@@ -2,22 +2,21 @@ import type { Metadata, Viewport } from "next";
 import { Motion } from "@/components/motion";
 import { Sky } from "@/components/sky";
 import { SITE_URL } from "@/lib/site";
+import { BUILT_YEAR } from "@/lib/time";
 import { fell, hand, mono, read } from "./fonts";
 import "./globals.css";
 
-const title = "The Internet's Time Capsule — Dear Future, We Were Here.";
+const title = `Write a letter to ${BUILT_YEAR}`;
 const description =
-  "Write an anonymous letter to 2027. It stays sealed until January 1, then everyone’s letters open together for the world to read.";
-
-const images = [{ url: "/api/card/home", width: 1200, height: 630, alt: "An old envelope under warm light, beside the words: Write a letter to 2027." }];
+  "Seal a letter and send it to someone you love. It opens at midnight on January 1, and nobody can read it sooner.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: title, template: "%s — The Internet's Time Capsule" },
   description,
   applicationName: "The Internet's Time Capsule",
-  openGraph: { type: "website", siteName: "The Internet's Time Capsule", title, description, url: "/", images },
-  twitter: { card: "summary_large_image", title, description, images },
+  openGraph: { type: "website", siteName: "The Internet's Time Capsule", title, description, url: "/" },
+  twitter: { card: "summary_large_image", title, description },
   formatDetection: { telephone: false, email: false, address: false },
 };
 

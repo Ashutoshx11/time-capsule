@@ -12,10 +12,10 @@ export default function NotFound() {
           Nothing here. <em>Not even a letter.</em>
         </>
       }
-      lead="The address may be wrong, or the letter that was here has been taken back by whoever wrote it."
+      lead="The address is wrong, or it was never finished. If someone sent you a letter, open the link from their message again."
     >
       <Cta href="/" className="mt-10">
-        Back to the capsule
+        Write a letter
       </Cta>
     </Page>
   );

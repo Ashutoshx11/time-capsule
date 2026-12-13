@@ -1,13 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { connection } from "next/server";
-import { Suspense } from "react";
 import { Page } from "@/components/page";
-import { env } from "@/lib/server/env";
 
 export const metadata: Metadata = {
-  title: "Privacy and how it works",
-  description: "What The Internet's Time Capsule keeps, who can read it before it opens, and how to take your letter back.",
+  title: "How the lock works",
+  description: "Why nobody can open a letter early, what we can see, and what you should know before you send one.",
   alternates: { canonical: "/privacy" },
 };
 
@@ -18,99 +14,52 @@ export default function Privacy() {
     <Page
       title={
         <>
-          What we keep, <em>and who can see it</em>
+          How the lock works, <em>and what we see</em>
         </>
       }
-      lead="You’re trusting us with something personal, so this page is plain about it."
+      lead="The short answer to the second part is: nothing you write."
     >
       <div className="mt-14 max-w-[40rem] space-y-5 text-[1.12rem] leading-[1.7] text-ivory/80">
-        <H>The short version</H>
+        <H>Where your letter goes</H>
         <p>
-          Letters are accepted until January 1, 2027, 00:00 UTC. Until that moment they stay closed. Then every letter that has passed
-          review becomes public, for anyone to read. Letters sealed in the last hours may take a little longer to be reviewed. Don’t write anything you wouldn’t want strangers to see.
+          Into the link, and nowhere else. Your letter is encrypted in your own browser, and the result becomes the part of the link after
+          the # sign. Browsers don’t send that part to websites, so it never reaches us. We have no database and no accounts.
         </p>
-        <H>Who can read your letter before it opens</H>
+        <H>Why nobody can open it early</H>
         <p>
-          Visitors can’t. The site doesn’t send sealed letters to anybody’s browser, and the database refuses to list them before
-          opening day.
+          It’s locked with{" "}
+          <a className="quiet-link text-ivory" href="https://docs.drand.love/docs/timelock-encryption" target="_blank" rel="noreferrer">
+            timelock encryption
+          </a>
+          . A public network called drand, run together by many separate organisations, releases a new signature every three seconds. Your
+          letter is locked to the one that will be released at midnight on January 1. Before then that signature doesn’t exist, so the letter can’t be
+          opened by the reader, by you or by us. The lock would only fail if most of those organisations secretly worked together, or if
+          somebody broke the mathematics behind it.
         </p>
-        <p>
-          The people who run this site can. Letters are encrypted while they’re stored, which protects them if the database or a backup
-          leaks, but we hold the keys. Reviewers read letters to check that they’re safe to publish, and every time they do, it’s
-          recorded. This is not end-to-end encryption, and we won’t pretend that it is. We may also have to hand over data if the law
-          requires it.
-        </p>
-        <H>What we store</H>
+        <p>Midnight means midnight where you were when you sealed it. Someone in another time zone sees the same moment in their own time.</p>
+        <H>What can be seen</H>
         <ul className="list-disc space-y-3 pl-5 marker:text-amber">
-          <li>Your letter, and the name, kind and country if you filled them in. The letter and name are encrypted.</li>
-          <li>The moment it was sealed. We only ever show the date.</li>
-          <li>A fingerprint of your private key. We can check a key, but we can’t look yours up for you.</li>
-          <li>
-            Your email address, only if you asked to be told about opening day. It’s encrypted with a different key, in a separate table
-            with no link to any letter. We delete it within 30 days of writing to you, or within about 30 days if you never confirm it.
-          </li>
-          <li>
-            For a day or two, a scrambled form of your internet address, to stop one person from flooding the capsule. It isn’t linked to
-            your letter. If you report a letter, we keep it with the report. Our hosting company may keep its own short-term logs, as every website does.
-          </li>
+          <li>The two names are written on the outside, so anyone with the link can read them straight away.</li>
+          <li>After it opens, anyone with the link can read the letter. If you send it through a chat or an email, that app has the link too.</li>
+          <li>When a letter opens, your browser asks drand for the key. They see an internet address asking for a public key, and nothing about your letter.</li>
+          <li>Our hosting company keeps short-term visitor logs, as every website does. There are no adverts and no tracking.</li>
         </ul>
+        <H>What stays on your device</H>
         <p>
-          Your unfinished draft is kept on your own device. There are no accounts, no adverts and no tracking, and the globe only ever
-          knows the country you told us.
+          Your unfinished letter, and the links under “Your letters”. On a shared computer, remove them when you’re done. Once a letter is
+          sealed, the unlocked words are gone from your browser too.
         </p>
-        <H>Your number stays separate from your words</H>
+        <H>What we can’t do</H>
         <p>
-          Your share card shows a capsule number. When letters open, we don’t show those numbers next to them, so nobody can use your
-          card to work out which letter is yours.
+          We can’t recover a lost link, open a letter early, change one, or take one back, because we don’t have it. If you get a letter you
+          don’t want, don’t open it. Nothing happens unless you do.
         </p>
-        <H>Review</H>
+        <H>If we disappear</H>
         <p>
-          A person reviews each letter before it’s published. We don’t publish hate, threats, sexual content, adverts, or details that
-          identify someone else. Letters that don’t pass stay closed. Once the capsule is open, anyone can report a letter, and one that’s reported
-          several times is taken down until we’ve looked at it.
+          Letters use the open age and tlock formats, so they can still be opened with other software, as long as drand keeps its old keys
+          public. It’s designed to.
         </p>
-        <H>Taking it back</H>
-        <p>
-          <Link href="/my-letter" className="quiet-link text-ivory">
-            Use your private key
-          </Link>{" "}
-          to erase your letter whenever you like, before or after opening day. Your words, name, country and kind are deleted straight
-          away. All that stays is the empty capsule number. Encrypted backups can hold a copy for up to 35 days until they’re
-          replaced. After opening day, other people may have already copied what you wrote, and we can’t undo that.
-        </p>
-        <H>Age</H>
-        <p>You need to be 16 or older to leave a letter.</p>
-        <Suspense>
-          <Helpers />
-        </Suspense>
       </div>
     </Page>
-  );
-}
-
-async function Helpers() {
-  await connection(); // Depends on how this copy of the site is set up.
-  const helpers = [
-    "a hosting company and a database company, which store the encrypted letters",
-    env.mail === "resend" && "Resend, which delivers opening-day emails",
-    env.turnstileSecret && "Cloudflare Turnstile, which checks that a person is submitting",
-  ].filter(Boolean);
-  return (
-    <>
-      <H>Who helps us run it</H>
-      <p>We use {new Intl.ListFormat("en", { type: "conjunction" }).format(helpers as string[])}. We don’t sell or share anything else.</p>
-      {env.contact && (
-        <>
-          <H>Ask us something</H>
-          <p>
-            Write to{" "}
-            <a href={`mailto:${env.contact}`} className="quiet-link text-ivory">
-              {env.contact}
-            </a>
-            . If a letter in the capsule puts you at risk, tell us and we’ll look straight away.
-          </p>
-        </>
-      )}
-    </>
   );
 }

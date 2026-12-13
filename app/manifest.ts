@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "The Internet's Time Capsule",
     short_name: "Time Capsule",
-    description: "Leave a message for the future. Opens January 1, 2027.",
+    description: "Seal a letter and send it. It opens at midnight on January 1.",
     start_url: "/",
     display: "browser",
     background_color: "#07080d",

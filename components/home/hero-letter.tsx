@@ -4,14 +4,15 @@ import { animate, motion, useMotionValue, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Cta } from "@/components/chrome";
 import { Envelope } from "@/components/envelope";
-import { loadDraft, newDraft, saveDraft, type Draft } from "@/lib/draft";
-import { lengthOf, MAX_MESSAGE } from "@/lib/letter";
+import { Dear } from "@/components/write/dear";
+import { blank, cut, loadDraft, MAX_MESSAGE, saveDraft, type Draft } from "@/lib/draft";
 import { SETTLE } from "@/lib/sequence";
+import { useYear } from "@/lib/use-clock";
 import { useStill } from "@/lib/use-still";
 import { cn } from "@/lib/utils";
 
-/** First words only, for people who don't know how to begin. Never shown as somebody's letter. */
-const STARTS = ["I never told anyone that…", "By the time you read this…", "Please don’t forget…", "I hope…"];
+/** First words only, for people who don't know how to begin. */
+const STARTS = ["I never told you this, but…", "By the time you read this…", "Do you remember when…", "I hope this year you…"];
 
 /**
  * The front page is the letter. It comes out of its envelope and you can write
@@ -19,17 +20,18 @@ const STARTS = ["I never told anyone that…", "By the time you read this…", "
  */
 export function HeroLetter({ className }: { className?: string }) {
   const still = useStill();
+  const year = useYear();
   const flap = useMotionValue(1);
   const out = useMotionValue(0);
   const y = useTransform(out, [0, 1], ["62%", "0%"]);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft>(blank);
   const [focused, setFocused] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
-  const message = draft?.message ?? "";
+  const { message } = draft;
   const written = message.trim() !== "";
 
   useEffect(() => {
-    const saved = loadDraft() ?? newDraft();
+    const saved = loadDraft();
     // Keep anything typed before the page came alive.
     const early = box.current?.value;
     setDraft(early ? { ...saved, message: early } : saved);
@@ -41,10 +43,10 @@ export function HeroLetter({ className }: { className?: string }) {
     return () => a.stop();
   }, [still, out]);
 
-  const write = (v: string) => {
-    const d = { ...(draft ?? newDraft()), message: lengthOf(v) > MAX_MESSAGE ? Array.from(v).slice(0, MAX_MESSAGE).join("") : v };
+  const set = (part: Partial<Draft>) => {
+    const d = { ...draft, ...part };
     setDraft(d);
-    saveDraft(d.message || d.name ? d : null);
+    saveDraft(d);
   };
 
   return (
@@ -60,16 +62,14 @@ export function HeroLetter({ className }: { className?: string }) {
         <Envelope flap={flap} className="drop-shadow-[0_30px_50px_rgb(0_0_0/.55)]">
           {/* Cut off at the bottom of the envelope only, so the sheet never shows below it. */}
           <div className="absolute inset-x-[5.5%] bottom-[5%] h-[165%] [clip-path:inset(-3rem_-3rem_0_-3rem)]">
-            <motion.div style={{ y }} className="paper h-full cursor-text px-[8%] pt-[6.5%] font-hand shadow-[0_-10px_40px_rgb(0_0_0/.35)] [--line:2.35rem] lg:[--line:clamp(1.9rem,4.6svh,2.6rem)]" onClick={() => box.current?.focus()}>
-              <label htmlFor="hero-letter" className="block text-[calc(var(--line)*0.78)] leading-(--line)">
-                Dear future,
-              </label>
+            <motion.div style={{ y }} className="paper h-full cursor-text px-[8%] pt-[6.5%] font-hand shadow-[0_-10px_40px_rgb(0_0_0/.35)] [--line:2.35rem] lg:[--line:clamp(1.9rem,4.6svh,2.6rem)]" onClick={(e) => e.target instanceof HTMLInputElement || box.current?.focus()}>
+              <Dear to={draft.to} onChange={(to) => set({ to })} className="text-[calc(var(--line)*0.78)] leading-(--line)" />
               <div className="relative">
                 <textarea
-                  id="hero-letter"
+                  aria-label="Your letter"
                   ref={box}
                   value={message}
-                  onChange={(e) => write(e.target.value)}
+                  onChange={(e) => set({ message: cut(e.target.value, MAX_MESSAGE) })}
                   onFocus={() => setFocused(true)}
                   onBlur={() => setFocused(false)}
                   rows={4}
@@ -85,7 +85,7 @@ export function HeroLetter({ className }: { className?: string }) {
         </Envelope>
         <div className="absolute inset-x-0 top-[78%] z-20 flex -translate-y-1/2 justify-center">
           <Cta href={written ? "/write?sign=1" : "/write"} className="bg-night px-8 text-ivory shadow-[0_12px_30px_-8px_rgb(60_30_5/.7)] hover:bg-wax">
-            {written ? "Seal it until 2027" : "Write your letter"}
+            {written ? `Seal it until ${year}` : "Write your letter"}
           </Cta>
         </div>
       </motion.div>

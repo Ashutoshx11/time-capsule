@@ -1,61 +1,54 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useStill } from "@/lib/use-still";
-import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Header } from "@/components/chrome";
-import { useLive } from "@/components/live/live";
-import { loadDraft, loadReceipt, newDraft, saveDraft, saveReceipt, type Draft } from "@/lib/draft";
-import { CATEGORIES, countryCodes, countryName, lengthOf, MAX_MESSAGE, MAX_NAME, PROMPTS, type Category, type Receipt } from "@/lib/letter";
-import { screen } from "@/lib/screen";
+import { blank, cut, lengthOf, loadDraft, MAX_MESSAGE, MAX_NAME, PROMPTS, saveDraft, type Draft } from "@/lib/draft";
+import { keep, type Kept } from "@/lib/kept";
+import { inDistress } from "@/lib/screen";
+import { look, seal as lock } from "@/lib/seal";
 import { setSound } from "@/lib/sound";
-import { prepare, submit, SubmitError } from "@/lib/submit";
+import { opensAt, today } from "@/lib/time";
+import { useYear } from "@/lib/use-clock";
+import { useStill } from "@/lib/use-still";
 import { cn } from "@/lib/utils";
 import { Ceremony } from "./ceremony";
-import { Sealed } from "./sealed";
-import { Turnstile } from "./turnstile";
+import { Dear } from "./dear";
+import { Sent } from "./sent";
 
-type Step = "opening" | "write" | "sign" | "ceremony" | "sealed";
+type Step = "opening" | "write" | "sign" | "ceremony" | "sent";
 const EASE = [0.22, 1, 0.36, 1] as const;
-const QUESTION = ["Imagine it’s January 1, 2027.", "What would you want to read?"];
 
-export function Room({ prompt, ready, emailOn, turnstileKey }: { prompt: number; /** Written on the front page, so go straight to sealing. */ ready: boolean; emailOn: boolean; turnstileKey: string | null }) {
-  const { stats, phase, clock, target } = useLive();
+export function Room() {
   const still = useStill();
+  const year = useYear();
   const [step, setStep] = useState<Step>("opening");
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [email, setEmail] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [human, setHuman] = useState<string>();
   const [error, setError] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<Receipt | null>(null);
-  const [sending, setSending] = useState<Promise<Receipt> | null>(null);
-  const [hint, setHint] = useState(prompt);
+  const [sealing, setSealing] = useState<Promise<string> | null>(null);
+  const [sent, setSent] = useState<{ letter: Kept; saved: boolean } | null>(null);
+  const [hint, setHint] = useState(0);
   const [sound, toggleSound] = useState(false);
 
-  // Storage is only readable in the browser, so the saved draft arrives after the first paint.
+  // Storage and the address are only readable in the browser, so the saved draft arrives after the first paint.
   useEffect(() => {
-    const done = loadReceipt();
     const saved = loadDraft();
+    const query = new URLSearchParams(location.search);
+    // Writing back to someone. Their name comes after the # so it stays on this device.
+    const to = new URLSearchParams(location.hash.slice(1)).get("to");
+    if (to) history.replaceState(null, "", location.pathname);
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDraft(saved ?? newDraft());
-    if (ready && saved?.message.trim()) {
-      void prepare().catch(() => {});
-      setStep("sign");
-      return;
-    }
-    if (done) {
-      setReceipt(done);
-      setStep("sealed");
-      return;
-    }
-    const t = setTimeout(() => setStep((s) => (s === "opening" ? "write" : s)), saved?.message ? 900 : 2900);
+    setDraft(to && !saved.message ? { ...saved, to: cut(to, MAX_NAME) } : saved);
+    const n = Number(query.get("prompt"));
+    if (n >= 1 && n <= PROMPTS.length) setHint(Math.floor(n));
+    // Written on the front page, so go straight to sealing.
+    if (query.get("sign") && saved.message.trim()) return setStep("sign");
+    const t = setTimeout(() => setStep((s) => (s === "opening" ? "write" : s)), saved.message ? 900 : 2900);
     return () => clearTimeout(t);
-  }, [ready]);
+  }, []);
 
   useEffect(() => {
-    if (draft && (step === "write" || step === "sign")) saveDraft(draft.message || draft.name ? draft : null);
+    if (draft && (step === "write" || step === "sign")) saveDraft(draft);
   }, [draft, step]);
 
   const set = useCallback((part: Partial<Draft>) => setDraft((d) => d && { ...d, ...part }), []);
@@ -63,45 +56,41 @@ export function Room({ prompt, ready, emailOn, turnstileKey }: { prompt: number;
 
   const seal = () => {
     if (!draft) return;
-    if (!consent) return setError("Please tick the box to say you’re happy for this to be public on January 1, 2027.");
-    if (clock() >= target) return setError("The capsule has just opened, so it isn’t taking new letters. Yours is still saved on this device.");
-    if (email && !/^\S+@\S+\.\S+$/.test(email)) return setError("That email address doesn’t look right. You can also leave it blank.");
+    const clean = { message: draft.message.trim(), to: draft.to.trim(), from: draft.from.trim() };
+    setDraft(clean);
     setError(null);
-    setSending(submit(draft, email, human));
+    setSealing(
+      lock({ ...clean, day: today() }, opensAt(year)).then(async (hash) => {
+        await look(hash); // Read it back before anyone is told it worked.
+        return hash;
+      }),
+    );
     setStep("ceremony");
     scrollTo(0, 0);
   };
 
-  const failed = (e: unknown) => {
-    const err = e instanceof SubmitError ? e : new SubmitError("", "Something went wrong. Your letter is safe on this device. Please try again.");
-    if (err.code === "conflict") set({ key: crypto.randomUUID() });
-    setHuman(undefined);
-    setError(err.message);
-    setStep("sign");
-  };
-
-  const finished = (r: Receipt) => {
-    saveReceipt(r);
-    saveDraft(null);
-    setReceipt(r);
-    setStep("sealed");
+  const finished = (hash: string) => {
+    const letter: Kept = { hash, to: draft!.to, from: draft!.from, opensAt: opensAt(year), sent: true };
+    setSent({ letter, saved: keep(letter) });
+    saveDraft(blank);
+    setStep("sent");
     scrollTo(0, 0);
   };
 
+  const failed = () => {
+    setError("We couldn’t seal it. Your letter is still saved on this device. Check your connection and try again.");
+    setStep("sign");
+  };
+
   const again = () => {
-    saveReceipt(null);
-    setReceipt(null);
-    setConsent(false);
-    setEmail("");
-    setDraft(newDraft());
+    setSent(null);
+    setDraft({ ...blank, from: draft?.from ?? "" });
     setStep("write");
     scrollTo(0, 0);
   };
 
-  if (step === "sealed" && receipt) return <Sealed receipt={receipt} onAgain={phase === "collecting" ? again : undefined} />;
-  if (step === "ceremony" && draft && sending) {
-    return <Ceremony draft={draft} sending={sending} total={stats?.total ?? null} onDone={finished} onFail={failed} />;
-  }
+  if (step === "sent" && sent) return <Sent {...sent} onAgain={again} />;
+  if (step === "ceremony" && draft && sealing) return <Ceremony draft={draft} sealing={sealing} onDone={finished} onFail={failed} />;
 
   const open = step !== "opening";
   return (
@@ -136,9 +125,9 @@ export function Room({ prompt, ready, emailOn, turnstileKey }: { prompt: number;
           {step === "sign" ? (
             <span className="italic">Before the wax goes on</span>
           ) : (
-            QUESTION.map((q, i) => (
+            [`Imagine it’s January 1, ${year}.`, "What should they be reading?"].map((q, i) => (
               <motion.span
-                key={q}
+                key={i}
                 className={cn("block text-balance", i === 1 && "mt-2 italic sm:mt-0")}
                 initial={still ? false : { opacity: 0, y: 18, filter: "blur(6px)" }}
                 animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
@@ -165,7 +154,6 @@ export function Room({ prompt, ready, emailOn, turnstileKey }: { prompt: number;
                 hint={hint}
                 nextHint={() => setHint((h) => (h % PROMPTS.length) + 1)}
                 onNext={() => {
-                  void prepare().catch(() => {});
                   setStep("sign");
                   scrollTo({ top: 0 });
                 }}
@@ -185,10 +173,7 @@ export function Room({ prompt, ready, emailOn, turnstileKey }: { prompt: number;
               exit={{ opacity: 0, transition: { duration: 0.3 } }}
               transition={{ duration: 0.8, ease: EASE }}
             >
-              {ready && <Notes text={draft.message} />}
-              <Signing {...{ draft, set, email, setEmail, emailOn, consent, setConsent, error }} onBack={() => setStep("write")}>
-                {turnstileKey && <Turnstile siteKey={turnstileKey} onToken={setHuman} />}
-              </Signing>
+              <Signing {...{ draft, set, error, year }} onBack={() => setStep("write")} />
             </motion.form>
           )}
         </AnimatePresence>
@@ -214,15 +199,12 @@ function Writing({ draft, set, hint, nextHint, onNext }: { draft: Draft; set: (d
     // Focusing on a phone would throw the keyboard up before they have looked.
     if (matchMedia("(hover: hover)").matches) box.current!.focus({ preventScroll: true });
   }, []);
-  useEffect(() => {
-    if (!empty) void prepare().catch(() => {});
-  }, [empty]);
 
   return (
     <>
       <div className="mt-6 flex min-h-12 flex-wrap items-baseline justify-center gap-x-4 gap-y-1 text-center text-[1.05rem] text-ash">
         <span aria-live="polite" className="text-ivory/75 italic">
-          {hint ? PROMPTS[hint - 1] : "Anything you like. Nobody is marking this."}
+          {hint ? PROMPTS[hint - 1] : "Say it the way you’d say it to them."}
         </span>
         <button type="button" className="quiet-link" onClick={nextHint}>
           {hint ? "Another question" : "Give me a question"}
@@ -230,19 +212,14 @@ function Writing({ draft, set, hint, nextHint, onNext }: { draft: Draft; set: (d
       </div>
       <div
         className="paper relative mt-6 cursor-text px-[clamp(1.4rem,7vw,4.2rem)] pt-[clamp(2.2rem,7vw,3.8rem)] pb-8 shadow-[0_50px_90px_-20px_rgb(0_0_0/.8)] [--line:2.55rem]"
-        onClick={() => box.current?.focus()}
+        onClick={(e) => e.target instanceof HTMLInputElement || box.current?.focus()}
       >
-        <label htmlFor={id} className="block font-hand text-[1.9rem] leading-(--line)">
-          Dear future,
-        </label>
+        <Dear to={draft.to} onChange={(to) => set({ to })} className="font-hand text-[1.9rem] leading-(--line)" />
         <textarea
-          id={id}
+          aria-label="Your letter"
           ref={box}
           value={draft.message}
-          onChange={(e) => {
-            const v = e.target.value;
-            set({ message: lengthOf(v) > MAX_MESSAGE ? Array.from(v).slice(0, MAX_MESSAGE).join("") : v });
-          }}
+          onChange={(e) => set({ message: cut(e.target.value, MAX_MESSAGE) })}
           aria-describedby={`${id}-left`}
           spellCheck
           dir="auto"
@@ -250,10 +227,10 @@ function Writing({ draft, set, hint, nextHint, onNext }: { draft: Draft; set: (d
           className="ruled block min-h-[calc(var(--line)*9)] w-full resize-none overflow-hidden bg-local font-hand text-[1.65rem] leading-(--line) caret-wax outline-none placeholder:text-ink/35"
         />
         <p id={`${id}-left`} className={cn("mt-5 text-right font-mono text-xs", left < 100 ? "text-wax" : "text-ink/60")}>
-          {left === MAX_MESSAGE ? "up to 2,000 characters" : `${left.toLocaleString("en-US")} left`}
+          {left === MAX_MESSAGE ? "up to 1,500 characters" : `${left.toLocaleString("en-US")} left`}
         </p>
       </div>
-      <Notes text={draft.message} />
+      <Care text={draft.message} />
       <div className="mt-9 flex flex-wrap items-center justify-between gap-4">
         <p className="text-[0.98rem] text-ash">{empty ? "Saved only on this device until you seal it." : "Draft saved on this device."}</p>
         <button
@@ -269,136 +246,54 @@ function Writing({ draft, set, hint, nextHint, onNext }: { draft: Draft; set: (d
   );
 }
 
-/** Quiet notes when a letter holds something worth a second thought. */
-function Notes({ text }: { text: string }) {
-  const flags = screen(text);
-  if (flags.includes("distress")) {
-    return (
-      <p role="status" className="mt-6 border-l-2 border-amber pl-4 text-[1.05rem] leading-relaxed text-ivory/85">
-        If this is how you feel right now, you don’t have to wait until January for someone to hear it.{" "}
-        <a className="quiet-link text-champagne" href="https://findahelpline.com" target="_blank" rel="noreferrer">
-          findahelpline.com
-        </a>{" "}
-        lists free, confidential lines in your country. You’re welcome to keep writing too.
-      </p>
-    );
-  }
-  if (flags.includes("contact") || flags.includes("link")) {
-    return (
-      <p role="status" className="mt-6 border-l-2 border-amber pl-4 text-[1.05rem] leading-relaxed text-ivory/85">
-        This looks like it has {flags.includes("contact") ? "contact details" : "a link"} in it. Anyone will be able to read this from
-        January 1, so we’d leave that out.
-      </p>
-    );
-  }
-  return null;
+/** A quiet note, so nobody leaves something urgent in an envelope. */
+function Care({ text }: { text: string }) {
+  if (!inDistress(text)) return null;
+  return (
+    <p role="status" className="mt-6 border-l-2 border-amber pl-4 text-[1.05rem] leading-relaxed text-ivory/85">
+      If this is how you feel right now, please don’t leave it for January. They can’t read this until then.{" "}
+      <a className="quiet-link text-champagne" href="https://findahelpline.com" target="_blank" rel="noreferrer">
+        findahelpline.com
+      </a>{" "}
+      lists free, confidential lines in your country. You’re welcome to keep writing too.
+    </p>
+  );
 }
 
-type SigningProps = {
-  draft: Draft;
-  set: (d: Partial<Draft>) => void;
-  email: string;
-  setEmail: (v: string) => void;
-  emailOn: boolean;
-  consent: boolean;
-  setConsent: (v: boolean) => void;
-  error: string | null;
-  onBack: () => void;
-  children?: React.ReactNode;
-};
+const gap =
+  "field-sizing-content max-w-full min-w-[3em] border-0 border-b border-champagne/45 bg-transparent px-1 pb-0.5 text-champagne italic transition-colors placeholder:text-champagne/55 hover:border-champagne focus:border-champagne focus-visible:outline-offset-2";
 
-const blank =
-  "border-0 border-b border-champagne/45 bg-transparent px-1 pb-0.5 text-champagne italic transition-colors placeholder:text-champagne/55 hover:border-champagne focus:border-champagne focus-visible:outline-offset-2";
-
-function Signing({ draft, set, email, setEmail, emailOn, consent, setConsent, error, onBack, children }: SigningProps) {
-  const countries = useMemo(() => countryCodes.map((c) => [c, countryName(c)] as const).sort((a, b) => a[1].localeCompare(b[1])), []);
-  const alert = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (error) alert.current?.scrollIntoView({ block: "center" });
-  }, [error]);
+function Signing({ draft, set, error, year, onBack }: { draft: Draft; set: (d: Partial<Draft>) => void; error: string | null; year: number; onBack: () => void }) {
+  const name = (key: "to" | "from", label: string, placeholder: string) => (
+    <input
+      aria-label={label}
+      className={gap}
+      placeholder={placeholder}
+      size={Math.max(7, draft[key].length)}
+      value={draft[key]}
+      autoComplete="off"
+      onChange={(e) => set({ [key]: cut(e.target.value, MAX_NAME) })}
+    />
+  );
   return (
     <div className="mt-10 sm:mt-14">
       {/* A sentence to complete instead of a form to fill in. */}
       <div className="font-fell text-[clamp(1.75rem,5vw,2.7rem)] leading-[1.62]">
-        This is{" "}
-        <select aria-label="What kind of letter is this? Optional." className={cn(blank, "max-w-full field-sizing-content appearance-none")} value={draft.category} onChange={(e) => set({ category: e.target.value as Category | "" })}>
-          <option value="">a letter</option>
-          {Object.entries(CATEGORIES).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v.toLowerCase()}
-            </option>
-          ))}
-        </select>{" "}
-        from{" "}
-        <input
-          aria-label="Your first name or a made-up one. Optional."
-          className={cn(blank, "field-sizing-content max-w-full min-w-[3em]")}
-          placeholder="someone"
-          value={draft.name}
-          maxLength={MAX_NAME}
-          autoComplete="off"
-          onChange={(e) => set({ name: e.target.value })}
-        />{" "}
-        <span className="whitespace-nowrap">
-          in{" "}
-          <select aria-label="Your country. Optional." className={cn(blank, "max-w-[74vw] field-sizing-content appearance-none text-ellipsis")} value={draft.country} onChange={(e) => set({ country: e.target.value })}>
-            <option value="">the world</option>
-            {countries.map(([c, n]) => (
-              <option key={c} value={c}>
-                {n}
-              </option>
-            ))}
-          </select>
-          .
-        </span>
+        This is a letter to {name("to", "Who is it for?", "someone")} <span className="whitespace-nowrap">from {name("from", "Your name", "me")}</span>
       </div>
-      <p className="mt-5 text-[1.05rem] text-ash">All of that is optional. Leave it as it is to stay anonymous.</p>
-
-      {emailOn && (
-        <div className="mt-12">
-          <label htmlFor="email" className="text-[1.15rem]">
-            Want to know when it opens? <span className="text-ash">Optional.</span>
-          </label>
-          <input
-            id="email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            className="mt-2 block w-full max-w-md border-b border-ivory/30 bg-transparent py-2.5 font-mono text-base placeholder:text-smoke focus:border-champagne"
-          />
-          <p className="mt-2.5 text-[0.98rem] text-ash">One email on opening day. It’s stored apart from your letter and never published.</p>
-        </div>
-      )}
-
-      <label className="mt-12 flex cursor-pointer gap-4 text-[1.1rem] leading-relaxed">
-        <input
-          type="checkbox"
-          checked={consent}
-          onChange={(e) => setConsent(e.target.checked)}
-          className="mt-1.5 size-5 shrink-0 accent-amber"
-        />
-        <span>
-          I’m 16 or older, and I agree that my letter can be published for anyone to read from January 1, 2027. I’ve left out
-          personal details, mine and other people’s.{" "}
-          <Link href="/privacy" target="_blank" className="quiet-link text-ash">
-            How this works
-          </Link>
-        </span>
-      </label>
-      {children}
-
-      <p ref={alert} role="alert" className={cn("mt-7 text-[1.1rem] text-[#f0a58f]", !error && "hidden")}>
+      <p className="mt-7 max-w-[34rem] text-[1.1rem] leading-relaxed text-ivory/75">
+        They’ll see both names on the envelope straight away. Everything else stays shut until midnight on January 1, {year}. After this you can’t change a word, or read
+        it again before then.
+      </p>
+      <Care text={draft.message} />
+      <p role="alert" className={cn("mt-7 text-[1.1rem] text-[#f0a58f]", !error && "hidden")}>
         {error}
       </p>
-
-      <div className="mt-10 flex flex-col-reverse items-center gap-8 sm:flex-row sm:justify-between">
+      <div className="mt-12 flex flex-col-reverse items-center gap-8 sm:flex-row sm:justify-between">
         <button type="button" onClick={onBack} className="quiet-link text-lg text-ash">
           Back to the letter
         </button>
-        <button type="submit" className="group flex items-center gap-4 font-fell text-[1.75rem] text-ivory">
+        <button type="submit" disabled={!draft.message.trim()} className="group flex items-center gap-4 font-fell text-[1.75rem] text-ivory">
           <span className="transition-colors group-hover:text-champagne">Seal it</span>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/art/wax-seal.webp" alt="" width={112} height={112} className="size-28 transition-transform duration-500 ease-settle group-hover:scale-108 group-hover:rotate-6 group-active:scale-95" />
